@@ -17,6 +17,8 @@ Use it when you want to show a design partner how Autter reviews pull requests a
 - Challenge files with copy-paste AI editor prompts
 - GitHub issue templates copied from the challenge files
 
+Invite acceptance rejects invites at or after their expiry time without creating a user.
+
 ## Quick start
 
 ```bash
