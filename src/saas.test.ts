@@ -1,7 +1,7 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { login, getUserBySession, simulateBrowserRefresh } from "./auth";
 import { acceptInvite } from "./invites";
-import { projects } from "./data";
+import { invites, projects, users } from "./data";
 import {
   getProjectForUser,
   clientValidateProjectName,
@@ -17,9 +17,6 @@ describe("planted SaaS bugs", () => {
   test.fails("blocks cross-org access", () => {
     expect(getProjectForUser({ orgId: "org_a" }, "prj_b")).toBeNull();
   });
-  test.fails("rejects expired invites", () => {
-    expect(() => acceptInvite("expired-token")).toThrow(/expired/);
-  });
   test.fails("counts concurrent usage", async () => {
     const project = projects.find((p) => p.id === "prj_a")!;
     project.usage = 40;
@@ -29,5 +26,42 @@ describe("planted SaaS bugs", () => {
   test("shows validation drift", () => {
     expect(clientValidateProjectName("ok")).toBe(false);
     expect(serverValidateProjectName("ok")).toBe(true);
+  });
+});
+
+describe("invite acceptance", () => {
+  const invite = invites.find((i) => i.token === "fresh-token")!;
+  const originalUsers = [...users];
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    users.splice(0, users.length, ...originalUsers);
+  });
+
+  test.each([0, 1, 86400000])("rejects invites %i ms after expiry", (elapsed) => {
+    vi.spyOn(Date, "now").mockReturnValue(invite.expiresAt + elapsed);
+
+    expect(() => acceptInvite(invite.token)).toThrow("invite expired");
+    expect(users).toEqual(originalUsers);
+  });
+
+  test("accepts an invite just before expiry", () => {
+    const now = invite.expiresAt - 1;
+    vi.spyOn(Date, "now").mockReturnValue(now);
+
+    const user = acceptInvite(invite.token);
+
+    expect(user).toEqual({
+      id: `u_${now}`,
+      email: invite.email,
+      orgId: invite.orgId,
+      role: "member",
+    });
+    expect(users).toEqual([...originalUsers, user]);
+  });
+
+  test("rejects unknown tokens without creating a user", () => {
+    expect(() => acceptInvite("unknown-token")).toThrow("invite not found");
+    expect(users).toEqual(originalUsers);
   });
 });
